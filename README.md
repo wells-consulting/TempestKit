@@ -4,6 +4,7 @@ A Swift package for the WeatherFlow Tempest weather station: the REST API, the W
 
 > **Unofficial.** This isn't made by, endorsed by, or supported by WeatherFlow. "Tempest" is their product name, used here so you know what the package talks to. The API docs are at <https://apidocs.tempestwx.com>.
 
+[![CI](https://img.shields.io/github/actions/workflow/status/wells-consulting/TempestKit/ci.yml?branch=main&label=CI)](https://github.com/wells-consulting/TempestKit/actions/workflows/ci.yml)
 [![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fwells-consulting%2FTempestKit%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/wells-consulting/tempestkit)
 [![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fwells-consulting%2FTempestKit%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/wells-consulting/tempestkit)
 [![Documentation](https://img.shields.io/badge/documentation-DocC-blue)](https://swiftpackageindex.com/wells-consulting/tempestkit/documentation/tempestkit)
