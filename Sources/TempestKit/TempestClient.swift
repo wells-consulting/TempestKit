@@ -209,40 +209,58 @@ public struct TempestClient: Sendable {
     ///
     /// This is the API's documented `obs_st_ext` row: the average, high and
     /// low for most readings, plus the day's rain, strikes and record count.
-    /// It goes back further than the station's one-minute rows and costs one
-    /// request.
+    /// It goes back further than the station's one-minute rows.
     ///
-    /// One request can cover at most four years. Split a longer range with
-    /// `ObservationBucket.oneDay.windows(for:)` and call this once for each
-    /// window.
+    /// The API picks the bucket from the length of the range: over 180 days it
+    /// sends these daily rows, and a shorter range comes back as hourly rows.
+    /// A short range is widened to 181 days so a young station still gets its
+    /// daily summaries. A long one is split into equal windows of at most four
+    /// years, which keeps every window above the daily threshold.
     ///
     /// - Parameters:
     ///   - station: The station's ID.
     ///   - range: The range to fetch.
     ///   - token: Your personal access token or OAuth token.
     /// - Returns: The summaries, oldest first.
-    /// - Throws: `TempestError.rangeTooLong` when the range is too long.
+    /// - Throws: `TempestError` when the request or the response fails.
     public func dailySummaries(
         station: WeatherStation.ID,
         range: ClosedRange<Date>,
         token: String
     ) async throws(TempestError) -> [StationDailySummary] {
-        let bucket = ObservationBucket.oneDay
-        guard range.upperBound.timeIntervalSince(range.lowerBound) <= bucket.maxSpan else {
-            throw TempestError.rangeTooLong(maxSpan: bucket.maxSpan)
-        }
-
-        let response = try await send(
-            "observations/stn/\(station)",
-            query: [
-                URLQueryItem(name: "time_start", value: "\(Int(range.lowerBound.timeIntervalSince1970))"),
-                URLQueryItem(name: "time_end", value: "\(Int(range.upperBound.timeIntervalSince1970))"),
-                URLQueryItem(name: "bucket", value: "\(bucket.rawValue)"),
-            ],
-            token: token,
-            as: StationDailySummariesResponseDTO.self,
+        let day: TimeInterval = 86_400
+        let minimumSpan = 181 * day
+        let start = min(
+            range.lowerBound,
+            range.upperBound.addingTimeInterval(-minimumSpan)
         )
-        return response.rows.compactMap(StationDailySummary.init(row:))
+        let span = range.upperBound.timeIntervalSince(start)
+        let windowCount = max(
+            1,
+            Int((span / ObservationBucket.oneDay.maxSpan).rounded(.up))
+        )
+        let windowSpan = span / Double(windowCount)
+
+        var summaries: [StationDailySummary] = []
+        for index in 0..<windowCount {
+            let lower = start.addingTimeInterval(Double(index) * windowSpan)
+            let upper =
+                index == windowCount - 1
+                ? range.upperBound
+                : start.addingTimeInterval(Double(index + 1) * windowSpan)
+
+            let response = try await send(
+                "observations/stn/\(station)",
+                query: [
+                    URLQueryItem(name: "time_start", value: "\(Int(lower.timeIntervalSince1970))"),
+                    URLQueryItem(name: "time_end", value: "\(Int(upper.timeIntervalSince1970))"),
+                ],
+                token: token,
+                as: StationDailySummariesResponseDTO.self,
+            )
+            summaries += response.rows.compactMap(StationDailySummary.init(row:))
+        }
+        return summaries
     }
 
     /// One device's readings.

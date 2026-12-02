@@ -10,8 +10,8 @@ import Foundation
 /// The bigger the bucket, the more history you can ask for in one request.
 /// For more than that, split the range with `windows(for:)`.
 ///
-/// Anything other than `.oneMinute` is a summary the API makes for us. The
-/// one-day bucket is the documented `obs_st_ext` row, which
+/// Anything other than `.oneMinute` is a summary the API makes for us. Over
+/// 180 days the API switches to the documented `obs_st_ext` daily row, which
 /// `TempestClient.dailySummaries` reads. The smaller summaries aren't
 /// documented, so don't treat their rows as real measurements.
 public enum ObservationBucket: Int, CaseIterable, Hashable, Sendable {
@@ -25,8 +25,8 @@ public enum ObservationBucket: Int, CaseIterable, Hashable, Sendable {
 
     case threeHours = 180
 
-    /// One summary per local day. `TempestClient.dailySummaries` reads these,
-    /// and one request covers up to four years.
+    /// One summary per local day. The API picks this bucket itself for ranges
+    /// over 180 days; `TempestClient.dailySummaries` reads those rows.
     case oneDay = 1440
 
     /// The longest range one request can cover at this bucket size

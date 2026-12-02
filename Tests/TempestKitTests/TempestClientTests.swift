@@ -148,7 +148,7 @@ struct TempestClientTests {
         #expect(observations.isEmpty)
     }
 
-    @Test("Daily summaries are one request at the one-day bucket")
+    @Test("Daily summaries are one request, with no bucket")
     func dailySummariesRequest() async throws {
         let transport = StubTransport([(Data(Self.dailySummariesPayload.utf8), 200)])
         let start = Date(timeIntervalSince1970: 1_590_105_600)  // 2020-05-22
@@ -166,24 +166,48 @@ struct TempestClientTests {
         #expect(summaries.first?.precipitation == 0.192_568)
 
         let urls = await transport.requestedURLs
+        #expect(urls.count == 1)
         let first = try #require(URLComponents(url: urls[0], resolvingAgainstBaseURL: false))
         #expect(first.path == "/swd/rest/observations/stn/100001")
-        #expect(first.queryItems?.contains(URLQueryItem(name: "bucket", value: "1440")) == true)
+        #expect(first.queryItems?.contains { $0.name == "bucket" } == false)
         #expect(first.queryItems?.contains(URLQueryItem(name: "time_start", value: "1590105600")) == true)
     }
 
-    @Test("A summary range longer than four years is refused")
-    func dailySummaryRangeTooLong() async {
-        let transport = StubTransport([])
+    @Test("A short range is widened past 180 days so the API sends daily rows")
+    func dailySummariesYoungStation() async throws {
+        let transport = StubTransport([(Data(Self.dailySummariesPayload.utf8), 200)])
+        let end = Date(timeIntervalSince1970: 1_590_105_600)
+        let start = end.addingTimeInterval(-55 * 86_400)
+
+        _ = try await Self.client(transport).dailySummaries(
+            station: 1,
+            range: start...end,
+            token: "abc",
+        )
+
+        let urls = await transport.requestedURLs
+        let first = try #require(URLComponents(url: urls[0], resolvingAgainstBaseURL: false))
+        let value = first.queryItems?.first { $0.name == "time_start" }?.value
+        let expected = Int(end.addingTimeInterval(-181 * 86_400).timeIntervalSince1970)
+        #expect(Int(value ?? "") == expected)
+    }
+
+    @Test("A range longer than four years is split into equal windows")
+    func dailySummariesLongRange() async throws {
+        let transport = StubTransport([
+            (Data(Self.dailySummariesPayload.utf8), 200),
+            (Data(Self.dailySummariesPayload.utf8), 200),
+        ])
         let start = Date(timeIntervalSince1970: 1_590_105_600)
 
-        await #expect(throws: TempestError.self) {
-            _ = try await Self.client(transport).dailySummaries(
-                station: 1,
-                range: start...start.addingTimeInterval(5 * 366 * 86_400),
-                token: "abc",
-            )
-        }
+        _ = try await Self.client(transport).dailySummaries(
+            station: 1,
+            range: start...start.addingTimeInterval(5 * 366 * 86_400),
+            token: "abc",
+        )
+
+        let urls = await transport.requestedURLs
+        #expect(urls.count == 2)
     }
 
     @Test("Station observations keep the source and units")
