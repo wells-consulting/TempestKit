@@ -169,6 +169,59 @@ extension StationObservation {
     }
 }
 
+extension StationDailySummary {
+
+    // Maps one `obs_st_ext` row: the local day, then 33 numbers in the
+    // documented order. A row that isn't that long is a coarser shape we
+    // don't know, so it's dropped rather than read with the wrong positions.
+    init?(row: [MixedValueDTO]) {
+        guard row.count >= 34, let day = Self.day(from: row[0]) else { return nil }
+
+        func value(at index: Int) -> Double? {
+            index < row.count ? row[index].number : nil
+        }
+
+        self.init(
+            day: day,
+            temperature: value(at: 4),
+            temperatureHigh: value(at: 5),
+            temperatureLow: value(at: 6),
+            windAverage: value(at: 19),
+            windGust: value(at: 20),
+            windLull: value(at: 21),
+            lightningStrikeCount: value(at: 24),
+            lightningStrikeAverageDistance: value(at: 25),
+            precipitation: value(at: 28),
+            precipitationFinal: value(at: 29),
+            precipitationMinutes: value(at: 30),
+            precipitationMinutesFinal: value(at: 31),
+            precipitationType: value(at: 32)
+                .flatMap { Int(exactly: $0) }
+                .map(PrecipitationType.init(code:)),
+            precipitationAnalysis: value(at: 33)
+                .flatMap { Int(exactly: $0) }
+                .map(PrecipitationAnalysis.init(code:)),
+            recordCount: value(at: 26),
+        )
+    }
+
+    /// The row's local day. The API usually sends `2026-05-22`; an epoch is
+    /// read as a UTC day, since the response carries no zone.
+    private static func day(from value: MixedValueDTO) -> DateComponents? {
+        if let text = value.text {
+            return StationStatistics.localDay(from: text)
+        }
+        guard let epoch = value.number else { return nil }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar.dateComponents(
+            [.year, .month, .day],
+            from: Date(timeIntervalSince1970: epoch)
+        )
+    }
+}
+
 extension TempestForecast {
 
     init(dto: BetterForecastResponseDTO, units: Units) {

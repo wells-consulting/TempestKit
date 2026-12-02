@@ -204,6 +204,47 @@ public struct TempestClient: Sendable {
         return StationObservations(dto: response, stationID: station)
     }
 
+    /// One summary per local day, from midnight to midnight in the station's
+    /// time zone.
+    ///
+    /// This is the API's documented `obs_st_ext` row: the average, high and
+    /// low for most readings, plus the day's rain, strikes and record count.
+    /// It goes back further than the station's one-minute rows and costs one
+    /// request.
+    ///
+    /// One request can cover at most four years. Split a longer range with
+    /// `ObservationBucket.oneDay.windows(for:)` and call this once for each
+    /// window.
+    ///
+    /// - Parameters:
+    ///   - station: The station's ID.
+    ///   - range: The range to fetch.
+    ///   - token: Your personal access token or OAuth token.
+    /// - Returns: The summaries, oldest first.
+    /// - Throws: `TempestError.rangeTooLong` when the range is too long.
+    public func dailySummaries(
+        station: WeatherStation.ID,
+        range: ClosedRange<Date>,
+        token: String
+    ) async throws(TempestError) -> [StationDailySummary] {
+        let bucket = ObservationBucket.oneDay
+        guard range.upperBound.timeIntervalSince(range.lowerBound) <= bucket.maxSpan else {
+            throw TempestError.rangeTooLong(maxSpan: bucket.maxSpan)
+        }
+
+        let response = try await send(
+            "observations/stn/\(station)",
+            query: [
+                URLQueryItem(name: "time_start", value: "\(Int(range.lowerBound.timeIntervalSince1970))"),
+                URLQueryItem(name: "time_end", value: "\(Int(range.upperBound.timeIntervalSince1970))"),
+                URLQueryItem(name: "bucket", value: "\(bucket.rawValue)"),
+            ],
+            token: token,
+            as: StationDailySummariesResponseDTO.self,
+        )
+        return response.rows.compactMap(StationDailySummary.init(row:))
+    }
+
     /// One device's readings.
     ///
     /// The endpoint returns one-minute rows for a range of five days or less.

@@ -47,6 +47,13 @@ struct TempestClientTests {
         try JSONEncoder().encode(ObservationsPayload(obs: rows))
     }
 
+    /// One real `obs_st_ext` row: 2020-05-22, then the 33 numbers.
+    private static let dailySummariesPayload = """
+        {"obs": [["2020-05-22", 1016.4, 1018.2, 1015.6, 18.9, 20.1, 17.4, 94, 98, 87,
+        6954, 28023, 0, 0.4, 1.74, 0, 58, 234, 0, 0.49, 4.16, 0, 299, 3, 0, 0, 528,
+        2.56, 0.192568, null, 18, null, 1, 0]]}
+        """
+
     private struct ObservationsPayload: Encodable {
         let obs: [[Double?]]
     }
@@ -139,6 +146,44 @@ struct TempestClientTests {
             token: "abc",
         )
         #expect(observations.isEmpty)
+    }
+
+    @Test("Daily summaries are one request at the one-day bucket")
+    func dailySummariesRequest() async throws {
+        let transport = StubTransport([(Data(Self.dailySummariesPayload.utf8), 200)])
+        let start = Date(timeIntervalSince1970: 1_590_105_600)  // 2020-05-22
+
+        let summaries = try await Self.client(transport).dailySummaries(
+            station: 100_001,
+            range: start...start.addingTimeInterval(4 * 366 * 86_400),
+            token: "abc",
+        )
+
+        #expect(summaries.count == 1)
+        #expect(summaries.first?.day == DateComponents(year: 2020, month: 5, day: 22))
+        #expect(summaries.first?.temperatureHigh == 20.1)
+        #expect(summaries.first?.windGust == 4.16)
+        #expect(summaries.first?.precipitation == 0.192_568)
+
+        let urls = await transport.requestedURLs
+        let first = try #require(URLComponents(url: urls[0], resolvingAgainstBaseURL: false))
+        #expect(first.path == "/swd/rest/observations/stn/100001")
+        #expect(first.queryItems?.contains(URLQueryItem(name: "bucket", value: "1440")) == true)
+        #expect(first.queryItems?.contains(URLQueryItem(name: "time_start", value: "1590105600")) == true)
+    }
+
+    @Test("A summary range longer than four years is refused")
+    func dailySummaryRangeTooLong() async {
+        let transport = StubTransport([])
+        let start = Date(timeIntervalSince1970: 1_590_105_600)
+
+        await #expect(throws: TempestError.self) {
+            _ = try await Self.client(transport).dailySummaries(
+                station: 1,
+                range: start...start.addingTimeInterval(5 * 366 * 86_400),
+                token: "abc",
+            )
+        }
     }
 
     @Test("Station observations keep the source and units")

@@ -78,7 +78,7 @@ struct StationStatsDayDTO: Decodable, Sendable {
     let values: [Double?]
 
     init(from decoder: any Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode([StatsValueDTO].self)
+        let raw = try decoder.singleValueContainer().decode([MixedValueDTO].self)
         guard case .text(let text)? = raw.first else {
             date = nil
             values = raw.map(\.number)
@@ -92,16 +92,16 @@ struct StationStatsDayDTO: Decodable, Sendable {
 /// One `stats_*_time` row: text dates and nulls.
 struct StationStatsTimeDTO: Decodable, Sendable {
 
-    let values: [StatsValueDTO]
+    let values: [MixedValueDTO]
 
     init(from decoder: any Decoder) throws {
-        values = try decoder.singleValueContainer().decode([StatsValueDTO].self)
+        values = try decoder.singleValueContainer().decode([MixedValueDTO].self)
     }
 }
 
-/// One value in a stats row. The first one is the date (text). The rest are
-/// numbers, or null if a sensor didn't report.
-enum StatsValueDTO: Decodable {
+/// One value in a stats or daily summary row. The first one is the date
+/// (text). The rest are numbers, or null if a sensor didn't report.
+enum MixedValueDTO: Decodable {
 
     case text(String)
     case number(Double?)
