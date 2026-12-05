@@ -4,8 +4,8 @@
 //
 
 #if canImport(Network)
+import Darwin
 import Foundation
-import Network
 import Testing
 
 import TempestKit
@@ -39,45 +39,87 @@ struct TempestUDPTests {
         }
     }
 
-    @Test("A quiet source is let go")
-    func idleSourceIsDropped() {
-        let open = OpenConnections(idleFor: 60, limit: 8)
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let quiet = NWConnection(
-            to: .hostPort(host: "127.0.0.1", port: 9),
-            using: .udp
+    @Test("Broadcasts from a new source port still arrive")
+    func changingSourcePorts() async throws {
+        let port = UInt16.random(in: 50_000...60_000)
+        let udp = TempestUDP(
+            station: 1,
+            hubSerialNumber: "HB-00000000",
+            port: port
         )
-        let active = NWConnection(
-            to: .hostPort(host: "127.0.0.1", port: 9),
-            using: .udp
-        )
+        let stream = try udp.listen()
 
-        open.add(quiet, at: now)
-        open.add(active, at: now.addingTimeInterval(10))
-        open.touch(active, at: now.addingTimeInterval(30))
-        open.sweep(at: now.addingTimeInterval(61))
+        let received = try await withThrowingTaskGroup(
+            of: [TempestBroadcast].self
+        ) { group in
+            group.addTask {
+                var received: [TempestBroadcast] = []
+                for try await broadcast in stream {
+                    received.append(broadcast)
+                    if received.count == 2 { return received }
+                }
+                throw SendError()
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(2))
+                throw SendError()
+            }
 
-        #expect(open.count == 1)
-        open.cancelAll()
-    }
+            // The socket binds when the stream starts, so send once it's ready.
+            try await Task.sleep(for: .milliseconds(100))
+            try send(rainStart(timestamp: 1), to: port)
+            try send(rainStart(timestamp: 2), to: port)
 
-    @Test("A flood keeps only the newest sources")
-    func floodIsCapped() {
-        let open = OpenConnections(idleFor: 3_600, limit: 2)
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-        for offset in 0..<3 {
-            let connection = NWConnection(
-                to: .hostPort(host: "127.0.0.1", port: 9),
-                using: .udp
-            )
-            open.add(connection, at: now.addingTimeInterval(TimeInterval(offset)))
+            let result = try await group.next() ?? []
+            group.cancelAll()
+            return result
         }
 
-        #expect(open.count == 2)
-        open.cancelAll()
+        #expect(received.count == 2)
+    }
+
+    private func rainStart(timestamp: Double) -> String {
+        """
+        {"serial_number":"SK-00000000","type":"evt_precip",\
+        "hub_sn":"HB-00000000","ev":[\(timestamp)]}
+        """
+    }
+
+    // A new socket for each call, so the two sends come from different source
+    // ports, the way the hub sends them.
+    private func send(_ payload: String, to port: UInt16) throws {
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        guard fd >= 0 else { throw SendError() }
+        defer { close(fd) }
+
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        guard inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) == 1 else {
+            throw SendError()
+        }
+
+        let data = Data(payload.utf8)
+        let sent = data.withUnsafeBytes { bytes in
+            withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    sendto(
+                        fd,
+                        bytes.baseAddress,
+                        bytes.count,
+                        0,
+                        $0,
+                        socklen_t(MemoryLayout<sockaddr_in>.size)
+                    )
+                }
+            }
+        }
+        guard sent == data.count else { throw SendError() }
     }
 }
+
+private struct SendError: Error {}
 
 private struct FakeSource: BroadcastSource {
 

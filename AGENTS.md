@@ -15,9 +15,10 @@ VOICE.md disagree, VOICE.md wins.
 - Swift 6.2, Swift 6 language mode, strict concurrency.
 - macOS 26, iOS 26, tvOS 26, watchOS 26. Raising the floor is a breaking
   change, so check `Package.swift` before reaching for an API.
-- The REST client is Foundation only. `TempestKitUDP` adds `Network.framework`,
-  and `TempestKitWebSocket` needs a libcurl with WebSockets on Linux. Every
-  platform in the README has to build from the command line, Linux included.
+- The REST client is Foundation only. `TempestKitUDP` listens on a plain UDP
+  socket and is Apple only, and `TempestKitWebSocket` needs a libcurl with
+  WebSockets on Linux. Every platform in the README has to build from the
+  command line, Linux included.
 
 ## Dependencies
 

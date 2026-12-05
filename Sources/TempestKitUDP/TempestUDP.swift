@@ -5,7 +5,6 @@
 
 #if canImport(Network)
 import Foundation
-import Network
 import TempestKit
 
 /// Live readings from a station on your local network.

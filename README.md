@@ -21,7 +21,7 @@ Swift 6.2, strict concurrency, no package dependencies.
 | watchOS 26+ | Supported |
 | Linux       | Supported |
 
-The REST client only needs Foundation and `URLSession`. `TempestKitUDP` adds `Network.framework`, so Linux gets the REST client only; receiving broadcasts has only been tried on macOS so far. `TempestKitWebSocket` builds everywhere, but on Linux it needs a libcurl built with WebSocket support.
+The REST client only needs Foundation and `URLSession`. `TempestKitUDP` listens with a plain UDP socket, but it's only built on Apple platforms for now, so Linux gets the REST client only; receiving broadcasts has only been tried on macOS so far. `TempestKitWebSocket` builds everywhere, but on Linux it needs a libcurl built with WebSocket support.
 
 ## Install
 
